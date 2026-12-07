@@ -204,6 +204,7 @@
         font-weight: 500 !important;
         display: inline-flex !important;
         align-items: center !important;
+        vertical-align: middle !important;
       }
       .xl-alias-main {
         font-size: 0.32rem !important;
@@ -398,7 +399,7 @@
   }
 
   // ───────── 6. 卡片长按备注 ─────────
-  function bindCardLongPress(card, customRaw, customBuilding) {
+  function bindCardLongPress(card) {
     if (card.dataset.xlBound === '1') return;
     card.dataset.xlBound = '1';
     let timer = null, isLong = false, sx = 0, sy = 0;
@@ -410,8 +411,10 @@
       clearTimeout(timer);
       timer = setTimeout(() => {
         isLong = true;
-        const raw = customRaw || card.getAttribute('data-raw') || nameOf(card);
-        const building = customBuilding || card.getAttribute('data-building') || getBuildingName();
+        // 现场动态读取：全收藏卡片取自身 data-raw / data-building；原生卡片实时取 nameOf(card) 与当前楼栋，绝不闭包串号
+        const isFavCard = !!card.closest('#xl-fav-native-view');
+        const raw = isFavCard ? (card.getAttribute('data-raw') || nameOf(card)) : nameOf(card);
+        const building = isFavCard ? (card.getAttribute('data-building') || '') : getBuildingName();
         if (raw && typeof window.__xl_openSheet__ === 'function') window.__xl_openSheet__(raw, building);
       }, 380);
     }, { capture: true, passive: true });
@@ -769,7 +772,7 @@
         };
 
         // 长按设置备注
-        bindCardLongPress(card, rawName, building);
+        bindCardLongPress(card);
 
         // 绑定星标 (带事件全新绑定)
         attachInlineStar(card);
@@ -1101,19 +1104,29 @@
       const aliases = getAliases();
       const newName = inputAlias.value.trim();
       const targetKey = activeTargetKey || activeTargetRawName;
+      const curBuilding = getBuildingName();
+      const curBuildingKey = curBuilding ? makeKey(activeTargetRawName, curBuilding) : '';
 
-      const hasCustomSetting = !!newName || selectedColor !== 'default' || toggleRaw.checked || !toggleBuilding.checked;
+      const hasCustomSetting = !!newName || selectedColor !== 'default' || toggleRaw.checked || (!!activeTargetBuilding && !toggleBuilding.checked);
 
       if (!hasCustomSetting) {
         delete aliases[targetKey];
-        delete aliases[activeTargetRawName];
+        if (!activeTargetBuilding && curBuildingKey) delete aliases[curBuildingKey];
+        if (!activeTargetBuilding || !Object.keys(aliases).some(k => k.endsWith('::' + activeTargetRawName))) {
+          delete aliases[activeTargetRawName];
+        }
       } else {
-        aliases[targetKey] = {
+        const entry = {
           name: newName,
           color: selectedColor,
           showRaw: toggleRaw.checked,
           showBuilding: toggleBuilding.checked
         };
+        aliases[targetKey] = entry;
+        // 若保存的是裸 key 且当前楼栋已有旧复合 key，同步覆盖，避免旧复合 key 盖住新备注
+        if (!activeTargetBuilding && curBuildingKey && aliases[curBuildingKey]) {
+          aliases[curBuildingKey] = entry;
+        }
       }
 
       setAliases(aliases);
@@ -1185,7 +1198,7 @@
           const key = makeKey(raw, curBuilding);
           if (card.dataset.xl !== '1') card.setAttribute('data-xl', '1');
           card.classList.add('xl-native-card');
-          bindCardLongPress(card, raw, curBuilding);
+          bindCardLongPress(card);
           applyAlias(card, raw, aliases[key] || aliases[raw]);
           attachInlineStar(card);
 
