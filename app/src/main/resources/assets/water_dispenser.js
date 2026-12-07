@@ -694,9 +694,17 @@
       emptyTip.innerHTML = '暂无收藏的水机<br><span style="font-size:12px;color:#bfbfbf;margin-top:8px;display:inline-block;">点击卡片右侧 ☆ 星标即可加入收藏</span>';
       favView.appendChild(emptyTip);
     } else {
+      const nativeList = Array.from(document.querySelectorAll('div.single'))
+        .filter(c => !c.closest('#xl-fav-native-view') && isDispenserCard(c));
+      const fallbackTemplate = nativeList.find(c => (c.querySelector('.single-right')?.textContent || '').includes('正常'))
+        || templateCard;
+
       favs.forEach((favItem) => {
         const { building, rawName, key } = parseKey(favItem);
-        const card = templateCard.cloneNode(true);
+        const isSameBuilding = !building || !curBuilding || building === curBuilding;
+        // 优先克隆当前原生列表中对应的真实卡片，确保「正常 / 使用中 / 离线」状态实时同步
+        const matchedNative = isSameBuilding ? nativeList.find(c => nameOf(c) === rawName) : null;
+        const card = (matchedNative || fallbackTemplate).cloneNode(true);
         // 清除旧克隆节点残留，确保全新绑定
         card.querySelectorAll('.xl-card-star, .xl-alias, .xl-building-badge').forEach(n => n.remove());
         delete card.dataset.xlBound;
@@ -707,6 +715,7 @@
         card.setAttribute('data-key', key);
         card.setAttribute('data-xl', '1');
         card.style.display = 'flex';
+        card.style.order = '';
 
         // 标题与备注（在全收藏列表里展示所属楼栋角标）
         const titleEl = card.querySelector('.single-title');
@@ -720,13 +729,8 @@
         //    - 若指定了楼栋且与当前楼栋不符，属于跨楼栋卡片 (opacity: 0.5)
         //    - 若属于当前楼栋但不在当前列表 (非本楼层)，属于跨楼层卡片 (opacity: 0.5)
         //    - 只有既属于当前楼栋又存在于原生列表中，才是本楼层可用卡片 (opacity: 1)
-        const isSameBuilding = !building || !curBuilding || building === curBuilding;
-        let inList = false;
+        const inList = !!matchedNative;
         if (isPublic) {
-          if (isSameBuilding) {
-            inList = Array.from(document.querySelectorAll('div.single'))
-              .some(c => !c.closest('#xl-fav-native-view') && isDispenserCard(c) && nameOf(c) === rawName);
-          }
           card.style.opacity = (isSameBuilding && inList) ? '1' : '0.5';
         }
 
@@ -857,7 +861,7 @@
     if (isFavMode) {
       btn.innerHTML = `<span>✕ 全部水机</span><span class="badge" style="background:#52c41a">${favCount}</span>`;
     } else {
-      btn.innerHTML = `<span>★ 全部收藏</span><span class="badge">${favCount}</span>`;
+      btn.innerHTML = `<span style="display:inline-flex;align-items:center;"><span style="font-size:14.5px;line-height:1;margin-right:3px;position:relative;top:-0.5px;">★</span>全部收藏</span><span class="badge">${favCount}</span>`;
     }
 
     // 联网饮水机向下平移 34px 对齐服务时间行；公共饮水机无服务时间行，上移一点点（约 12px）避让下方卡片
