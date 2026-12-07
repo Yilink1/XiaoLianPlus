@@ -33,6 +33,7 @@ public class MinePageHooker {
     private final Handler mMainHandler = new Handler(Looper.getMainLooper());
     private volatile boolean mBaseFragmentHooked = false;
     private volatile boolean mHomeActivityHooked = false;
+    private final java.util.Set<View> mGuardedViews = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
 
     public MinePageHooker(XiaoLianModule module) {
         this.mModule = module;
@@ -84,7 +85,7 @@ public class MinePageHooker {
                     }
                 }
                 mBaseFragmentHooked = true;
-                mModule.log(Log.INFO, TAG, "Successfully hooked BaseFragment for Mine page settings injection");
+                mModule.appLog(Log.INFO, TAG, "Successfully hooked BaseFragment for Mine page settings injection");
             } catch (Throwable t) {
                 // MultiDex 未就绪时静默跳过，后续在 Activity 启动时重试
             }
@@ -109,7 +110,7 @@ public class MinePageHooker {
                             return res;
                         });
                     mHomeActivityHooked = true;
-                    mModule.log(Log.INFO, TAG, "Successfully hooked HomeActivity.onResume for Mine page scan");
+                    mModule.appLog(Log.INFO, TAG, "Successfully hooked HomeActivity.onResume for Mine page scan");
                 }
             } catch (Throwable t) {
                 // MultiDex 未就绪时静默跳过，后续在 Activity 启动时重试
@@ -147,9 +148,9 @@ public class MinePageHooker {
                             }
                         }
                     }, true);
-                mModule.log(Log.INFO, TAG, "Registered FragmentLifecycleCallbacks on HomeActivity for real-time Mine page detection");
+                mModule.appLog(Log.INFO, TAG, "Registered FragmentLifecycleCallbacks on HomeActivity for real-time Mine page detection");
             } catch (Throwable t) {
-                mModule.log(Log.WARN, TAG, "Failed to register FragmentLifecycleCallbacks", t);
+                mModule.appLog(Log.WARN, TAG, "Failed to register FragmentLifecycleCallbacks", t);
             }
         }
 
@@ -185,12 +186,15 @@ public class MinePageHooker {
                     }
                 }
             } catch (Throwable t) {
-                mModule.log(Log.WARN, TAG, "Error checking list_lin", t);
+                mModule.appLog(Log.WARN, TAG, "Error checking list_lin", t);
             }
         });
     }
 
     private void attachLayoutGuard(ViewGroup listLin, ClassLoader classLoader) {
+        if (listLin == null || !mGuardedViews.add(listLin)) {
+            return;
+        }
         // 给 list_lin 绑定布局变动监听：当云控异步下发刷新导致 removeAllViews() 时，自动恢复设置条目
         listLin.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
             if (v instanceof ViewGroup) {
@@ -299,10 +303,10 @@ public class MinePageHooker {
 
             if (titleSet && xlItem instanceof View) {
                 itemView = (View) xlItem;
-                mModule.log(Log.INFO, TAG, "Created native XlSingleTitleListItem with XiaoLianBadgeDrawable via reflection");
+                mModule.appLog(Log.INFO, TAG, "Created native XlSingleTitleListItem with XiaoLianBadgeDrawable via reflection");
             }
         } catch (Throwable t) {
-            mModule.log(Log.INFO, TAG, "Reflection on XlSingleTitleListItem fallback to custom View: " + t.getMessage());
+            mModule.appLog(Log.INFO, TAG, "Reflection on XlSingleTitleListItem fallback to custom View: " + t.getMessage());
         }
 
         // 方案 B: 降级自绘官方同款条目
@@ -326,7 +330,7 @@ public class MinePageHooker {
         }
 
         listLin.addView(itemView, insertIndex);
-        mModule.log(Log.INFO, TAG, "Successfully injected [笑联Plus 设置] item into list_lin at index " + insertIndex);
+        mModule.appLog(Log.INFO, TAG, "Successfully injected [笑联Plus 设置] item into list_lin at index " + insertIndex);
     }
 
     private View createCustomListItem(Context context) {

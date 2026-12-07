@@ -39,6 +39,7 @@ public class WaterDispenserHooker {
     private volatile boolean mHookSystemDone = false;
     private volatile boolean mHookNebulaDone = false;
     private volatile boolean mHookLoadingDone = false;
+    private volatile boolean mWebViewDebugEnabled = false;
 
     public WaterDispenserHooker(XiaoLianModule module) {
         this.mModule = module;
@@ -147,11 +148,15 @@ public class WaterDispenserHooker {
     }
 
     private void enableGlobalWebViewDebugging(ClassLoader classLoader) {
+        if (mWebViewDebugEnabled) return;
         Context ctx = XiaoLianModule.getAppContext();
-        if (ctx != null && !io.github.yilink1.xiaolianplus.config.ModuleConfig.isWebviewDebugEnabled(ctx)) {
-            mModule.appLog(Log.INFO, TAG, "Webview debugging disabled by user config");
+        if (ctx == null || !io.github.yilink1.xiaolianplus.config.ModuleConfig.isWebviewDebugEnabled(ctx)) {
+            if (ctx != null) {
+                mModule.appLog(Log.INFO, TAG, "Webview debugging disabled by user config");
+            }
             return;
         }
+        mWebViewDebugEnabled = true;
 
         try {
             android.webkit.WebView.setWebContentsDebuggingEnabled(true);
@@ -159,6 +164,7 @@ public class WaterDispenserHooker {
         } catch (Throwable ignored) {
         }
 
+        if (classLoader == null) return;
         String[] ucCandidates = {
             "com.uc.webview.export.WebView",
             "com.alipay.mobile.nebulauc.impl.UCWebView"
@@ -506,9 +512,10 @@ public class WaterDispenserHooker {
 
         mMainHandler.post(() -> {
             try {
-                // 若用户开启了网页调试，则反射激活 WebContents 调试开关（支持 PC chrome://inspect 调试）
+                // 若用户开启了网页调试，按需激活 WebContents 调试开关（支持 PC chrome://inspect 调试）
                 Context targetCtx = webView instanceof View ? ((View) webView).getContext() : XiaoLianModule.getAppContext();
-                if (io.github.yilink1.xiaolianplus.BuildConfig.DEBUG && targetCtx != null && io.github.yilink1.xiaolianplus.config.ModuleConfig.isWebviewDebugEnabled(targetCtx)) {
+                if (!mWebViewDebugEnabled && targetCtx != null && io.github.yilink1.xiaolianplus.config.ModuleConfig.isWebviewDebugEnabled(targetCtx)) {
+                    enableGlobalWebViewDebugging(webView.getClass().getClassLoader());
                     try {
                         Method setDebug = webView.getClass().getMethod("setWebContentsDebuggingEnabled", boolean.class);
                         setDebug.invoke(null, true);

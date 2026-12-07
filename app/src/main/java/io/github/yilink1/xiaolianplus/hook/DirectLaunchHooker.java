@@ -98,12 +98,12 @@ public class DirectLaunchHooker {
                                 hookIndexFragment(fragment.getClass());
                             }
                         } catch (Throwable t) {
-                            mModule.log(Log.WARN, TAG, "IndexFragment discovery failed", t);
+                            mModule.appLog(Log.WARN, TAG, "IndexFragment discovery failed", t);
                         }
                         return chain.proceed();
                     });
                 mFragmentHooked = true;
-                mModule.log(Log.INFO, TAG, "Hooked " + fragmentClassName + ".onAttach for IndexFragment discovery");
+                mModule.appLog(Log.INFO, TAG, "Hooked " + fragmentClassName + ".onAttach for IndexFragment discovery");
                 return;
             } catch (Throwable ignored) {
                 // 该 Fragment 实现不存在或类暂未可加载，尝试下一个 / 等下次 initHooks
@@ -128,17 +128,17 @@ public class DirectLaunchHooker {
                             try {
                                 captureLifeServices(chain.getArgs());
                             } catch (Throwable t) {
-                                mModule.log(Log.WARN, TAG, "captureLifeServices failed", t);
+                                mModule.appLog(Log.WARN, TAG, "captureLifeServices failed", t);
                             }
                             return chain.proceed();
                         });
                     hooked++;
                 } catch (Throwable t) {
-                    mModule.log(Log.WARN, TAG, "Failed to hook " + c.getName() + "." + m.getName(), t);
+                    mModule.appLog(Log.WARN, TAG, "Failed to hook " + c.getName() + "." + m.getName(), t);
                 }
             }
         }
-        mModule.log(Log.INFO, TAG, "Hooked " + hooked + " updateLifeService method(s) on " + indexClass.getName());
+        mModule.appLog(Log.INFO, TAG, "Hooked " + hooked + " updateLifeService method(s) on " + indexClass.getName());
     }
 
     /**
@@ -167,9 +167,9 @@ public class DirectLaunchHooker {
 
             boolean changed = ModuleConfig.replaceDevices(ctx, parsed);
             if (changed) {
-                mModule.log(Log.INFO, TAG, "Life-service snapshot replaced (" + parsed.size() + " parsed):");
+                mModule.appLog(Log.INFO, TAG, "Life-service snapshot replaced (" + parsed.size() + " parsed):");
                 for (String line : dump) {
-                    mModule.log(Log.INFO, TAG, "  " + line);
+                    mModule.appLog(Log.INFO, TAG, "  " + line);
                 }
                 mMainHandler.post(() -> {
                     try {
@@ -178,7 +178,7 @@ public class DirectLaunchHooker {
                     }
                 });
             } else if (parsed.isEmpty()) {
-                mModule.log(Log.WARN, TAG, "updateLifeService got MiniProgram list but nothing parsable; "
+                mModule.appLog(Log.WARN, TAG, "updateLifeService got MiniProgram list but nothing parsable; "
                         + "keep old snapshot. Items: " + dump);
             }
             return;
@@ -275,7 +275,7 @@ public class DirectLaunchHooker {
                                         }
                                     }
                                 }
-                                mModule.log(Log.INFO, TAG, "[verify] host goTinyProgram id=" + a.get(0)
+                                mModule.appLog(Log.INFO, TAG, "[verify] host goTinyProgram id=" + a.get(0)
                                         + " url=" + a.get(1) + " | " + match);
                             }
                         } catch (Throwable ignored) {
@@ -285,7 +285,7 @@ public class DirectLaunchHooker {
             }
             if (hooked > 0) {
                 mNavUtilsHooked = true;
-                mModule.log(Log.INFO, TAG, "Hooked " + hooked + " NavUtils.goTinyProgram method(s) (log only)");
+                mModule.appLog(Log.INFO, TAG, "Hooked " + hooked + " NavUtils.goTinyProgram method(s) (log only)");
             }
         } catch (Throwable ignored) {
             // 类暂未可加载，等后续 ClassLoader 就绪时重试
@@ -313,12 +313,12 @@ public class DirectLaunchHooker {
                             handleShortcutIntent((Activity) thisObj, (android.content.Intent) args.get(0), cl);
                         }
                     } catch (Throwable t) {
-                        mModule.log(Log.WARN, TAG, "Failed handling onNewIntent shortcut", t);
+                        mModule.appLog(Log.WARN, TAG, "Failed handling onNewIntent shortcut", t);
                     }
                     return chain.proceed();
                 });
             mHomeNewIntentHooked = true;
-            mModule.log(Log.INFO, TAG, "Hooked HomeActivity.onNewIntent for shortcut routing");
+            mModule.appLog(Log.INFO, TAG, "Hooked HomeActivity.onNewIntent for shortcut routing");
         } catch (Throwable ignored) {
         }
     }
@@ -339,7 +339,7 @@ public class DirectLaunchHooker {
             try {
                 io.github.yilink1.xiaolianplus.shortcut.AppShortcutHelper.updateShortcuts(activity);
             } catch (Throwable t) {
-                mModule.log(Log.WARN, TAG, "Failed updating shortcuts on ready", t);
+                mModule.appLog(Log.WARN, TAG, "Failed updating shortcuts on ready", t);
             }
         });
 
@@ -366,7 +366,7 @@ public class DirectLaunchHooker {
             return;
         }
 
-        mModule.log(Log.INFO, TAG, "Processing direct launch strategy: mode=" + mode);
+        mModule.appLog(Log.INFO, TAG, "Processing direct launch strategy: mode=" + mode);
 
         if (mode == ModuleConfig.DIRECT_LAUNCH_SCAN) {
             // 扫码具备原生纯粹性，直接 0ms 瞬发调起，彻底消灭首页等待与露脸
@@ -411,7 +411,7 @@ public class DirectLaunchHooker {
         if (isColdLaunch && io.github.yilink1.xiaolianplus.shortcut.AppShortcutHelper.TARGET_DEVICE.equals(target)) {
             delay = 200; // 仅小程序/设备在冷启动时保留容器初始化安全缓冲
         }
-        mModule.log(Log.INFO, TAG, "Triggered from App Shortcut: target=" + target + ", dev=" + deviceName + ", isCold=" + isColdLaunch + ", delay=" + delay + "ms");
+        mModule.appLog(Log.INFO, TAG, "Triggered from App Shortcut: target=" + target + ", dev=" + deviceName + ", isCold=" + isColdLaunch + ", delay=" + delay + "ms");
         Runnable action = () -> {
             if (activity.isFinishing() || activity.isDestroyed()) return;
 
@@ -430,18 +430,18 @@ public class DirectLaunchHooker {
     }
 
     private void performDirectScan(Activity activity) {
-        mModule.log(Log.INFO, TAG, "Executing direct launch -> SCAN");
+        mModule.appLog(Log.INFO, TAG, "Executing direct launch -> SCAN");
         try {
             // 方案 1：直接反射官方 HomeActivity.scanAction()
             Method scanAction = findMethod(activity.getClass(), "scanAction", 0);
             if (scanAction != null) {
                 scanAction.setAccessible(true);
                 scanAction.invoke(activity);
-                mModule.log(Log.INFO, TAG, "Triggered scan via HomeActivity.scanAction()");
+                mModule.appLog(Log.INFO, TAG, "Triggered scan via HomeActivity.scanAction()");
                 return;
             }
         } catch (Throwable t) {
-            mModule.log(Log.WARN, TAG, "Failed HomeActivity.scanAction(), falling back to click", t);
+            mModule.appLog(Log.WARN, TAG, "Failed HomeActivity.scanAction(), falling back to click", t);
         }
 
         try {
@@ -451,19 +451,19 @@ public class DirectLaunchHooker {
                 View scanTab = activity.findViewById(scanTabId);
                 if (scanTab != null) {
                     scanTab.performClick();
-                    mModule.log(Log.INFO, TAG, "Triggered scan via scan_tab_item.performClick()");
+                    mModule.appLog(Log.INFO, TAG, "Triggered scan via scan_tab_item.performClick()");
                     return;
                 }
             }
         } catch (Throwable t) {
-            mModule.log(Log.WARN, TAG, "Failed scan_tab_item click", t);
+            mModule.appLog(Log.WARN, TAG, "Failed scan_tab_item click", t);
         }
 
         Toast.makeText(activity, "笑联Plus: 启动直达扫码失败", Toast.LENGTH_SHORT).show();
     }
 
     private void performDirectDevice(Activity activity, ClassLoader classLoader, String explicitDeviceName) {
-        mModule.log(Log.INFO, TAG, "Executing direct launch -> DEVICE: explicit=" + explicitDeviceName);
+        mModule.appLog(Log.INFO, TAG, "Executing direct launch -> DEVICE: explicit=" + explicitDeviceName);
 
         String targetName = (explicitDeviceName != null && !explicitDeviceName.trim().isEmpty())
                 ? explicitDeviceName.trim()
@@ -477,8 +477,7 @@ public class DirectLaunchHooker {
                     break;
                 }
             }
-        }
-        if (device == null) {
+        } else {
             device = ModuleConfig.getSelectedDevice(activity);
         }
 
@@ -488,13 +487,13 @@ public class DirectLaunchHooker {
                     ? "【笑联Plus】还没有设备列表，请先在首页停留一次让列表加载"
                     : "【笑联Plus】当前校区的设备列表里没有「" + targetName + "」，请在设置里重新选择";
             Toast.makeText(activity, tip, Toast.LENGTH_LONG).show();
-            mModule.log(Log.WARN, TAG, "Selected device not in snapshot: " + targetName);
+            mModule.appLog(Log.WARN, TAG, "Selected device not in snapshot: " + targetName);
             return;
         }
 
         String mpaasId = device.mpaasId;
         String url = device.url;
-        mModule.log(Log.INFO, TAG, "Launching target device: " + device.name + " (id=" + mpaasId + ", url=" + url + ")");
+        mModule.appLog(Log.INFO, TAG, "Launching target device: " + device.name + " (id=" + mpaasId + ", url=" + url + ")");
 
         try {
             // 方案 1：反射 NavUtils.goTinyProgram(5参)
@@ -503,12 +502,12 @@ public class DirectLaunchHooker {
                 if ("goTinyProgram".equals(m.getName()) && m.getParameterCount() == 5) {
                     m.setAccessible(true);
                     m.invoke(null, mpaasId, url, null, null, false);
-                    mModule.log(Log.INFO, TAG, "Directly launched device via NavUtils.goTinyProgram: " + device.name);
+                    mModule.appLog(Log.INFO, TAG, "Directly launched device via NavUtils.goTinyProgram: " + device.name);
                     return;
                 }
             }
         } catch (Throwable t) {
-            mModule.log(Log.WARN, TAG, "Failed NavUtils.goTinyProgram, trying UnionRouter", t);
+            mModule.appLog(Log.WARN, TAG, "Failed NavUtils.goTinyProgram, trying UnionRouter", t);
         }
 
         try {
@@ -518,12 +517,12 @@ public class DirectLaunchHooker {
                 if ("route".equals(m.getName()) && m.getParameterCount() == 3) {
                     m.setAccessible(true);
                     m.invoke(null, "1", mpaasId, url);
-                    mModule.log(Log.INFO, TAG, "Directly launched device via UnionRouter.route: " + device.name);
+                    mModule.appLog(Log.INFO, TAG, "Directly launched device via UnionRouter.route: " + device.name);
                     return;
                 }
             }
         } catch (Throwable t) {
-            mModule.log(Log.ERROR, TAG, "Failed to direct launch device: " + device.name, t);
+            mModule.appLog(Log.ERROR, TAG, "Failed to direct launch device: " + device.name, t);
         }
 
         Toast.makeText(activity, "【笑联Plus】启动直达 " + device.name + " 失败", Toast.LENGTH_SHORT).show();

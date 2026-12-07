@@ -50,11 +50,11 @@ public class SplashStartHooker implements XposedInterface.Hooker {
 
             android.content.Context ctx = targetActivity != null ? targetActivity : XiaoLianModule.getAppContext();
             if (ctx != null && !io.github.yilink1.xiaolianplus.config.ModuleConfig.isSplashAdBlockEnabled(ctx)) {
-                mModule.log(Log.INFO, XiaoLianModule.TAG, "Splash ad block is disabled by user config, skipping splashStart fast-track");
+                mModule.appLog(Log.INFO, XiaoLianModule.TAG, "Splash ad block is disabled by user config, skipping splashStart fast-track");
                 return chain.proceed();
             }
 
-            mModule.log(Log.INFO, XiaoLianModule.TAG, "Intercepted SplashPresenter.splashStart() at source -> cutting off Room DB query!");
+            mModule.appLog(Log.INFO, XiaoLianModule.TAG, "Intercepted SplashPresenter.splashStart() at source -> cutting off Room DB query!");
 
             // 2. 备用：从 Presenter 属性中自动查找 Activity 实例（无视 R8 混淆字段名）
             if (targetActivity == null && presenter != null) {
@@ -77,17 +77,17 @@ public class SplashStartHooker implements XposedInterface.Hooker {
 
             if (targetActivity != null) {
                 Activity activity = targetActivity;
-                mModule.log(Log.INFO, XiaoLianModule.TAG, "Resolved target Activity: " + activity.getClass().getName());
+                mModule.appLog(Log.INFO, XiaoLianModule.TAG, "Resolved target Activity: " + activity.getClass().getName());
 
                 // 核心防踩踏：通过 DecorView.post 让 onCreate 完整退出后，在下一帧立即分发跳转
                 activity.getWindow().getDecorView().post(() -> {
                     if (sNavigated.compareAndSet(false, true)) {
-                        mModule.log(Log.INFO, XiaoLianModule.TAG, "Triggering fast-track showNomrmalSplash() at next frame (0s instant entry)!");
+                        mModule.appLog(Log.INFO, XiaoLianModule.TAG, "Triggering fast-track showNomrmalSplash() at next frame (0s instant entry)!");
                         if (mNormalSplashMethod != null) {
                             try {
                                 mNormalSplashMethod.invoke(activity);
                             } catch (Throwable t) {
-                                mModule.log(Log.ERROR, XiaoLianModule.TAG, "Failed to invoke normal splash method", t);
+                                mModule.appLog(Log.ERROR, XiaoLianModule.TAG, "Failed to invoke normal splash method", t);
                             }
                         }
                     }
@@ -96,10 +96,10 @@ public class SplashStartHooker implements XposedInterface.Hooker {
                 // 成功在源头截断：绝对不执行 chain.proceed()，省去 Room DB 查库和 RxJava 调度
                 return null;
             } else {
-                mModule.log(Log.WARN, XiaoLianModule.TAG, "Target Activity not found, falling back to original splashStart");
+                mModule.appLog(Log.WARN, XiaoLianModule.TAG, "Target Activity not found, falling back to original splashStart");
             }
         } catch (Throwable t) {
-            mModule.log(Log.ERROR, XiaoLianModule.TAG, "Error in SplashStartHooker, falling back", t);
+            mModule.appLog(Log.ERROR, XiaoLianModule.TAG, "Error in SplashStartHooker, falling back", t);
         }
 
         // 异常回退安全网：如果查找 Activity 失败，正常执行原版查库，由 L1 兜底

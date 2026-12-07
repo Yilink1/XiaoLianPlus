@@ -31,22 +31,22 @@ public class SplashAdHooker implements XposedInterface.Hooker {
         Object splashActivity = chain.getThisObject();
         if (splashActivity instanceof android.content.Context) {
             if (!io.github.yilink1.xiaolianplus.config.ModuleConfig.isSplashAdBlockEnabled((android.content.Context) splashActivity)) {
-                mModule.log(Log.INFO, XiaoLianModule.TAG, "Splash ad block is disabled by user config, proceeding original");
+                mModule.appLog(Log.INFO, XiaoLianModule.TAG, "Splash ad block is disabled by user config, proceeding original");
                 return chain.proceed();
             }
         }
 
-        mModule.log(Log.INFO, XiaoLianModule.TAG, "Intercepted showAdvSplash -> bypassing 5s ad timer and redirecting to showNomrmalSplash");
+        mModule.appLog(Log.INFO, XiaoLianModule.TAG, "Intercepted showAdvSplash -> bypassing 5s ad timer and redirecting to showNomrmalSplash");
         if (splashActivity != null && mNormalSplashMethod != null) {
             try {
                 // 触发宿主原生的无广告路径（隐藏广告视图 + 官方内置平滑导航）
                 mNormalSplashMethod.invoke(splashActivity);
-                mModule.log(Log.INFO, XiaoLianModule.TAG, "Successfully invoked showNomrmalSplash()");
+                mModule.appLog(Log.INFO, XiaoLianModule.TAG, "Successfully invoked showNomrmalSplash()");
             } catch (Throwable t) {
-                mModule.log(Log.ERROR, XiaoLianModule.TAG, "Failed to invoke showNomrmalSplash()", t);
+                mModule.appLog(Log.ERROR, XiaoLianModule.TAG, "Failed to invoke showNomrmalSplash()", t);
             }
         } else {
-            mModule.log(Log.WARN, XiaoLianModule.TAG, "splashActivity or normalSplashMethod is null, skipping redirection");
+            mModule.appLog(Log.WARN, XiaoLianModule.TAG, "splashActivity or normalSplashMethod is null, skipping redirection");
         }
 
         // 核心切入点：绝对不调用 chain.proceed()！

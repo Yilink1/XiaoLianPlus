@@ -32,14 +32,14 @@ public class SplashDelayHooker implements XposedInterface.Hooker {
             return chain.proceed();
         }
 
-        mModule.log(Log.INFO, XiaoLianModule.TAG, "Entering splashDelay(), enabling 0ms accelerator guard...");
+        mModule.appLog(Log.INFO, XiaoLianModule.TAG, "Entering splashDelay(), enabling 0ms accelerator guard...");
         try {
             sInSplashDelay = true;
             // 执行宿主原本的 splashDelay()，由其自身正常创建 TimerTask
             return chain.proceed();
         } finally {
             sInSplashDelay = false;
-            mModule.log(Log.INFO, XiaoLianModule.TAG, "Exited splashDelay()");
+            mModule.appLog(Log.INFO, XiaoLianModule.TAG, "Exited splashDelay()");
         }
     }
 
@@ -68,7 +68,7 @@ public class SplashDelayHooker implements XposedInterface.Hooker {
 
                 boolean isSplashTask = (taskObj != null && taskObj.getClass().getName().contains("SplashPresenter"));
                 if (sInSplashDelay || (isSplashTask && (delay == 500L || delay == 0x1F4L))) {
-                    mModule.log(Log.INFO, XiaoLianModule.TAG, "Intercepted Timer.schedule(500ms) from SplashPresenter -> posting to MainLooper immediately (0ms)!");
+                    mModule.appLog(Log.INFO, XiaoLianModule.TAG, "Intercepted Timer.schedule(500ms) from SplashPresenter -> posting to MainLooper immediately (0ms)!");
 
                     if (taskObj instanceof Runnable) {
                         Runnable task = (Runnable) taskObj;
@@ -78,7 +78,7 @@ public class SplashDelayHooker implements XposedInterface.Hooker {
                     }
                 }
             } catch (Throwable t) {
-                mModule.log(Log.WARN, XiaoLianModule.TAG, "Timer schedule accelerator fallback to native 500ms", t);
+                mModule.appLog(Log.WARN, XiaoLianModule.TAG, "Timer schedule accelerator fallback to native 500ms", t);
             }
 
             // 异常兜底：走原生 Timer 500ms 调度
