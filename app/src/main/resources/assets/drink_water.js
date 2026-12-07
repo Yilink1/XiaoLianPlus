@@ -19,14 +19,41 @@
 (function () {
   'use strict';
 
-  // ---------- 重复注入：先销毁旧实例 ----------
+  // ---------- 读取外部配置（与现有实例比对：配置未变时仅触发 scan，避免阶梯重复注入清空武装状态） ----------
+  var THEME_META = [
+    { id: 'classic', name: '经典', desc: '实体按键，蓝色填充' },
+    { id: 'glass',   name: '玻璃', desc: '磨砂玻璃，流光扫过' },
+    { id: 'loop',    name: '边界闭环', desc: '能量环沿轮廓闭合锁止' },
+    { id: 'ratchet', name: '棘轮咬合', desc: '逐齿弹起，卡爪收紧，最终机械锁止' }
+  ];
+  var THEMES = THEME_META.map(function (m) { return m.id; });
+  var IDLE_TEXT = '按住 0.5 秒结算找零';
+  function normalizeTheme(t) {
+    if (t === 'wave' || t === 'water') return 'loop';
+    if (t === 'aurora' || t === 'neon' || t === 'retro') return 'ratchet';
+    return THEMES.indexOf(t) !== -1 ? t : 'classic';
+  }
+  function pick(a, b) { return a !== undefined ? a : b; }
+  var rawAuto = pick(window.__XL_AUTO_CONFIRM__, window.XL_AUTO_CONFIRM);
+  var optAutoConfirm = typeof rawAuto === 'boolean' ? rawAuto : true;
+  var optMode = pick(window.__XL_SETTLE_MODE__, window.XL_SETTLE_MODE) === 'off' ? 'off' : 'hold';
+  var optTheme = normalizeTheme(window.__XL_HOLD_THEME__);
+  var optDebug = !!(window.__XL_CONFIG__ && window.__XL_CONFIG__.debugHud);
+  var instanceSig = [optAutoConfirm, optMode, optTheme, optDebug].join('|');
+
+  if (!window.__XL_DW_PREVIEW__ && window.__XL_DW__ && window.__XL_DW__.sig === instanceSig) {
+    try { if (typeof window.__XL_DW__.scan === 'function') window.__XL_DW__.scan(); } catch (e) {}
+    return;
+  }
+
+  // ---------- 配置变化或预览模式：销毁旧实例后重建 ----------
   try {
     if (window.__XL_DW__ && typeof window.__XL_DW__.dispose === 'function') window.__XL_DW__.dispose();
   } catch (e) {}
 
   var CONFIG = {
     holdMs: 500,             // 长按时长
-    moveCancelPx: 12,        // 按住期间手指位移超过该值视为取消
+    moveCancelPx: 24,        // 按住期间手指位移超过该值视为取消（适度放宽，避免按住发力微颤误断）
     dragFrames: 8,           // 合成拖动分多少帧完成（rAF 驱动，非 setInterval）
     endStableFrames: 3,      // 到达终点后连续多少帧位置稳定，才发 touchend（等 onChange 推送完）
     endWaitMaxMs: 800,       // 终点等待上限，超时仍然发 touchend
@@ -41,29 +68,11 @@
     confirmArmMs: 5000,
     confirmBodyPattern: /开始使用/,   // 实测两种弹窗正文都含“开始使用”：“确认开始使用？”（联网机）/“…确认后开始使用。”（公共机）；设为 null 则不限制
     confirmVerifyMs: 1500,   // 确认后多久检查弹窗是否已关闭；没关则撤掉压制样式，让用户手动点
-    debug: true
+    debug: optDebug,
+    autoConfirm: optAutoConfirm,
+    mode: optMode,
+    theme: optTheme
   };
-
-  // 外部开关（同时兼容不带下划线的旧变量名 XL_AUTO_CONFIRM / XL_SETTLE_MODE）
-  function pick(a, b) { return a !== undefined ? a : b; }
-  var rawAuto = pick(window.__XL_AUTO_CONFIRM__, window.XL_AUTO_CONFIRM);
-  CONFIG.autoConfirm = typeof rawAuto === 'boolean' ? rawAuto : true;
-  CONFIG.mode = pick(window.__XL_SETTLE_MODE__, window.XL_SETTLE_MODE) === 'off' ? 'off' : 'hold';
-  // 主题注册表：id 与样式里的 .xl-dw-theme-<id> 对应；name/desc 只用于设置页的预览卡片
-  var THEME_META = [
-    { id: 'classic', name: '经典', desc: '实体按键，蓝色填充' },
-    { id: 'glass',   name: '玻璃', desc: '磨砂玻璃，流光扫过' },
-    { id: 'loop',    name: '边界闭环', desc: '能量环沿轮廓闭合锁止' },
-    { id: 'ratchet', name: '棘轮咬合', desc: '逐齿弹起，卡爪收紧，最终机械锁止' }
-  ];
-  var THEMES = THEME_META.map(function (m) { return m.id; });
-  var IDLE_TEXT = '按住 0.5 秒结算找零';
-  function normalizeTheme(t) {
-    if (t === 'wave' || t === 'water') return 'loop';
-    if (t === 'aurora' || t === 'neon' || t === 'retro') return 'ratchet';
-    return THEMES.indexOf(t) !== -1 ? t : 'classic';
-  }
-  CONFIG.theme = normalizeTheme(window.__XL_HOLD_THEME__);
 
   var log = function () {
     if (CONFIG.debug && window.console) {
@@ -74,7 +83,7 @@
 
   // 两项功能都关：什么都不做（也不挂观察者）
   if (!CONFIG.autoConfirm && CONFIG.mode === 'off') {
-    window.__XL_DW__ = { dispose: function () {} };
+    window.__XL_DW__ = { sig: instanceSig, dispose: function () {}, scan: function () {} };
     log('两项功能均已关闭，脚本不做任何修改');
     return;
   }
@@ -161,8 +170,13 @@
   // ---------- 样式 ----------
   // 主样式：胶囊自身的样式（只对 .xl-dw-* 生效，对页面无影响）
   var mainStyle = toggleStyle('xl-dw-style', [
-    '.xl-dw-hold{position:relative;overflow:hidden;border-radius:999px;touch-action:none;',
+    '.xl-dw-hold{position:relative;overflow:visible;border-radius:999px;touch-action:none;',
     '  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;}',
+    // 无感扩大触控热区（覆盖在胶囊上方并向外微扩，外观 0 改动，解决圆角边缘按不上的问题）
+    '.xl-dw-hit{position:absolute;left:-8px;right:-8px;top:-10px;bottom:-10px;z-index:100;',
+    '  border-radius:999px;background:transparent;touch-action:none;cursor:pointer;outline:none;',
+    '  -webkit-tap-highlight-color:transparent;}',
+    '.xl-dw-hit.xl-dw-done{pointer-events:none;}',
     // 视觉：整条“实体按键”——凸起的渐变 + 顶部高光 + 底部内阴影，按住时整体下陷；文字始终居中。
     // 外观全部由 CSS 变量决定，主题 = 一组变量覆盖（.xl-dw-theme-*）。--p 为进度(0~1)，同时驱动填充与文字反色。
     // 填充用 clip-path 裁剪（而不是 scaleX），这样填充上的纹理（气泡/分格）不会随进度被拉伸。
@@ -262,10 +276,10 @@
   // “弹窗是否真的打开”的检测不受影响。仅在打水页生效，离开后撤掉，不影响其他页面的弹窗。
   // 同时兼容：联网水机（.l-message-*）与 公共水机（.x-alert*, .u-drawer*, .u-mask*）
   var popupHide = toggleStyle('xl-dw-popup-hide',
-    '.l-message-container,.l-message-cover,.x-alert,.x-alert__wrapper,.u-drawer{clip-path:inset(100%) !important;pointer-events:none !important;}');
+    '.l-message-container,.l-message-box,.l-message-cover,.x-alert,[class*="x-alert"],.u-drawer,[class*="u-drawer"],.u-mask,[class*="u-mask"]{clip-path:inset(100%) !important;pointer-events:none !important;}');
 
   // hold 模式：原生滑块子节点从首帧起淡出（保留尺寸，合成事件直接派发给它，不受影响）
-  var holdHide = toggleStyle('xl-dw-hold-hide', '.sliders>*:not(.xl-dw-pill){opacity:0 !important;}');
+  var holdHide = toggleStyle('xl-dw-hold-hide', '.sliders>*:not(.xl-dw-pill):not(.xl-dw-hit){opacity:0 !important;}');
 
   // =====================================================================
   // 预览模式：设置页的 WebView 里先设 window.__XL_DW_PREVIEW__ = true 再加载本脚本，
@@ -394,17 +408,22 @@
     var open = !!btn;
     if (!open) { popup.forceReveal = false; popup.fired = false; }
     var armed = popup.armedUntil > 0;
-    // 武装且弹窗已出现且完全淡入后再点（淡入是 CSS 过渡，太早点偶尔点空；弹窗被压制着，多等几十毫秒用户看不到）
-    var fallback = !armed && open && !!CONFIG.confirmBodyPattern && startBtnShown() && now() - popup.lastFireAt > 3000;
-    if ((armed || fallback) && open && !popup.fired && bodyMatches(btn) && fullyOpaque(btn)) {
-      if (!armed) log('兜底触发：未武装但检测到开始使用的确认弹窗');
-      fireConfirm(btn);
+    var matched = open && bodyMatches(btn);
+    // 武装或兜底命中“开始使用”确认弹窗：完全淡入后点击；仍在淡入时立即压制并逐帧追踪，绝不干等下次 DOM 变动
+    var fallback = !armed && matched && !!CONFIG.confirmBodyPattern && startBtnShown() && now() - popup.lastFireAt > 3000;
+    if ((armed || fallback) && matched && !popup.fired) {
+      if (fullyOpaque(btn)) {
+        if (!armed) log('兜底触发：未武装但检测到开始使用的确认弹窗');
+        fireConfirm(btn);
+      } else {
+        raf(schedule);
+      }
     }
     // 武装期内、还没点过：逐帧复查直至点完/过期（淡入不产生 DOM 变动，不能只靠观察者）
     if (popup.armedUntil > 0 && !popup.fired && !slidersShown()) raf(schedule);
-    // 静态压制只在武装期间（以及点完到弹窗关闭之前）存在；别的弹窗（含非“确认”按钮的）一律不压制
+    // 静态压制只在武装期间、点完待关闭期间、或兜底命中开始使用确认弹窗时存在；别的弹窗一律不压制
     var foreign = active && otherPopupShown();
-    popupHide.set(active && (popup.armedUntil > 0 || popup.fired) && !foreign && !popup.forceReveal);
+    popupHide.set(active && (popup.armedUntil > 0 || popup.fired || fallback) && !foreign && !popup.forceReveal);
   }
 
   // 用户亲手点了“开始使用”：武装，并同步压制（赶在弹窗首帧之前，不能等 rAF 扫描）
@@ -414,11 +433,10 @@
     // 弹窗内的点击（含我们自己派发的确认）不武装
     if (!tg || tg.nodeType !== 1 || (tg.closest && tg.closest('.l-message-container, .l-message-box, .l-message-cover, .x-alert, [class*="x-alert"], .u-drawer, [class*="u-drawer"]'))) return;
     var tt = (tg.textContent || '').replace(/\s+/g, '');
-    if (!tt) return;
     var b = null;
     for (var n = tg, d = 0; n && n.nodeType === 1 && d < 6; n = n.parentElement, d++) {
       var nt = (n.textContent || '').replace(/\s+/g, '');
-      if (nt.length > tt.length + 12) break;       // 祖先文本明显比被点节点多：已经是大容器，不是按钮
+      if (nt.length > Math.max(tt.length + 16, 30)) break;  // 祖先文本过长：已经是大容器，不是按钮
       if (isStartText(n)) { b = n; break; }
     }
     if (!b) return;
@@ -669,11 +687,18 @@
     el.classList.add('xl-dw-hold');
     var built = buildPill(CONFIG.theme);
     var pill = built.pill;
-    pill.setAttribute('role', 'button');
-    pill.setAttribute('tabindex', '0');
-    pill.setAttribute('aria-label', '按住 0.5 秒结算找零');
+    pill.setAttribute('aria-hidden', 'true');
     el.appendChild(pill);
     inst.pill = pill;
+
+    // 透明扩大热区层：完整覆盖胶囊并向外微扩，统一接管长按与无障碍焦点
+    var hit = document.createElement('div');
+    hit.className = 'xl-dw-hit';
+    hit.setAttribute('role', 'button');
+    hit.setAttribute('tabindex', '0');
+    hit.setAttribute('aria-label', '按住 0.5 秒结算找零');
+    el.appendChild(hit);
+    inst.hit = hit;
 
     var holding = false, t0 = 0, rafId = 0, sx = 0, sy = 0, retryTimer = 0;
 
@@ -692,6 +717,7 @@
       holding = false;
       setLabel('结算中…');
       pill.classList.add('xl-dw-done');
+      hit.classList.add('xl-dw-done');
       dispatchSettleDrag(el, function () {
         setLabel('已完成');
         log('结算手势已派发');
@@ -700,6 +726,7 @@
           if (disposed || !el.isConnected || !isShown(el)) return;
           inst.settled = false;
           pill.classList.remove('xl-dw-done');
+          hit.classList.remove('xl-dw-done');
           resetGesture();
           log('结算后页面仍在，已恢复长按以便重试');
         }, CONFIG.retryAfterMs);
@@ -728,25 +755,25 @@
     }
 
     // 长按手势：rAF + 时间戳驱动，不用 setInterval
-    pill.addEventListener('pointerdown', function (e) {
+    hit.addEventListener('pointerdown', function (e) {
       e.preventDefault();
-      try { pill.setPointerCapture(e.pointerId); } catch (err) {}
+      try { hit.setPointerCapture(e.pointerId); } catch (err) {}
       begin(e.clientX, e.clientY);
     });
-    pill.addEventListener('pointermove', function (e) {
+    hit.addEventListener('pointermove', function (e) {
       if (!holding) return;
       var dx = e.clientX - sx, dy = e.clientY - sy;
       if (dx * dx + dy * dy > CONFIG.moveCancelPx * CONFIG.moveCancelPx) resetGesture();
     });
     ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function (n) {
-      pill.addEventListener(n, function () { if (holding) resetGesture(); });
+      hit.addEventListener(n, function () { if (holding) resetGesture(); });
     });
-    pill.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    hit.addEventListener('contextmenu', function (e) { e.preventDefault(); });
     // 无障碍：键盘 Enter/Space 按住
-    pill.addEventListener('keydown', function (e) {
+    hit.addEventListener('keydown', function (e) {
       if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); begin(0, 0); }
     });
-    pill.addEventListener('keyup', function (e) {
+    hit.addEventListener('keyup', function (e) {
       if ((e.key === 'Enter' || e.key === ' ') && holding) resetGesture();
     });
 
@@ -756,11 +783,13 @@
       clearTimeout(retryTimer);
       inst.settled = false;
       pill.classList.remove('xl-dw-done');
+      hit.classList.remove('xl-dw-done');
       resetGesture();
     };
     inst.destroy = function () {
       clearTimeout(retryTimer);
       caf(rafId);
+      if (hit.parentNode) hit.parentNode.removeChild(hit);
       if (pill.parentNode) pill.parentNode.removeChild(pill);
       el.classList.remove('xl-dw-hold');
     };
@@ -781,7 +810,7 @@
     if (!el) { if (hold) hold.hiddenSeen = true; return; }
     // 出现了新的 .sliders 节点（进入下一台水机）：销毁旧的，重新挂载，settled 随新实例重置
     if (hold && hold.el !== el) { hold.destroy(); hold = null; }
-    if (!hold || !hold.pill.isConnected) {      // 首次挂载，或胶囊被宿主重渲染抹掉
+    if (!hold || !hold.pill.isConnected || !hold.hit.isConnected) {      // 首次挂载，或胶囊被宿主重渲染抹掉
       if (hold) hold.destroy();
       hold = createHold(el);
       log('长按结算按钮已挂载');
@@ -806,7 +835,7 @@
     // 忽略自己胶囊内部的变动（进度条每帧都会改 style），避免自触发
     for (var i = 0; i < records.length; i++) {
       var t = records[i].target;
-      if (!(t && t.closest && t.closest('.xl-dw-pill'))) { schedule(); return; }
+      if (!(t && t.closest && t.closest('.xl-dw-pill,.xl-dw-hit'))) { schedule(); return; }
     }
   });
 
@@ -821,8 +850,8 @@
     winEvents.forEach(function (n) { window.addEventListener(n, schedule); });
     document.addEventListener('visibilitychange', onVisible);
     if (CONFIG.autoConfirm) {
-      // 捕获阶段、挂在 window 上：最早拿到事件；touchstart 也武装（touchend/click 被吞时仍能接上）
-      ['touchstart', 'touchend', 'click'].forEach(function (n) { window.addEventListener(n, onUserTap, true); });
+      // 捕获阶段、挂在 window 上：最早拿到事件；pointerdown/touchstart 也武装（touchend/click 被吞时仍能接上）
+      ['pointerdown', 'touchstart', 'touchend', 'click'].forEach(function (n) { window.addEventListener(n, onUserTap, true); });
     }
     scan();
     log('已启动', 'autoConfirm=' + CONFIG.autoConfirm, 'mode=' + CONFIG.mode, 'theme=' + CONFIG.theme);
@@ -833,7 +862,7 @@
     observer.disconnect();
     winEvents.forEach(function (n) { window.removeEventListener(n, schedule); });
     document.removeEventListener('visibilitychange', onVisible);
-    ['touchstart', 'touchend', 'click'].forEach(function (n) { window.removeEventListener(n, onUserTap, true); });
+    ['pointerdown', 'touchstart', 'touchend', 'click'].forEach(function (n) { window.removeEventListener(n, onUserTap, true); });
     clearTimeout(popup.armTimer);
     if (hold) { hold.destroy(); hold = null; }
     popupHide.set(false);
@@ -842,6 +871,7 @@
   }
 
   window.__XL_DW__ = {
+    sig: instanceSig,
     dispose: dispose,
     scan: scan,
     complete: function () { if (hold) hold.complete(); else log('当前没有已挂载的长按胶囊'); }
